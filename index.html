@@ -1,0 +1,2138 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Mini Futbol — Jamoaviy (3v3)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    /* 3D Jamoaviy Futbol o'yini uchun maxsus uslublar */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: radial-gradient(circle at top, #0c261a 0%, #050d09 100%);
+      min-height: 100vh;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+
+    .stadium-frame {
+      box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.78),
+        0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+
+    #threeContainer canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    @keyframes pulseGoal3D {
+      0%, 100% { transform: scale(1) rotate(-1deg); }
+      50% { transform: scale(1.07) rotate(1deg); }
+    }
+
+    .goal-banner-anim {
+      animation: pulseGoal3D 0.65s ease-in-out infinite;
+    }
+
+    .game-btn {
+      transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+    }
+
+    .game-btn:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.06);
+    }
+
+    .game-btn:active {
+      transform: translateY(1px) scale(0.98);
+    }
+  </style>
+</head>
+<body class="text-slate-100 flex flex-col items-center justify-between min-h-screen px-2.5 py-2.5 sm:px-5">
+
+  <!-- Yuqori sarlavha, rejimlar, kamera, ovoz va qayta boshlash paneli -->
+  <header class="w-full max-w-6xl flex flex-col gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <span class="text-2xl sm:text-3xl" aria-hidden="true">⚽</span>
+        <div>
+          <h1 class="text-lg sm:text-2xl font-extrabold tracking-tight text-white">
+            3D Mini Futbol — Jamoaviy (3v3)
+          </h1>
+          <p class="text-xs sm:text-sm text-emerald-300/85">
+            5 ta golga yetgan jamoa yutadi • Vaqt: 3:00 • Darvozabonlar va jamoadoshlar faol
+          </p>
+        </div>
+      </div>
+
+      <!-- Boshqaruv tugmalari -->
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <button
+          id="modeToggleBtn"
+          type="button"
+          class="game-btn px-3 py-2 rounded-xl bg-indigo-900/85 hover:bg-indigo-800/90 border border-indigo-400/40 text-xs sm:text-sm font-bold text-indigo-100 shadow-md flex items-center gap-1.5 cursor-pointer"
+          aria-label="2-o'yinchi rejimini tanlash"
+        >
+          <span>🎮</span>
+          <span id="modeLabel">Rejim: 2 O‘yinchi</span>
+        </button>
+
+        <button
+          id="cameraToggleBtn"
+          type="button"
+          class="game-btn px-3 py-2 rounded-xl bg-emerald-900/85 hover:bg-emerald-800/90 border border-emerald-400/40 text-xs sm:text-sm font-bold text-emerald-100 shadow-md flex items-center gap-1.5 cursor-pointer"
+          aria-label="Kamera burchagini almashtirish"
+        >
+          <span>🎥</span>
+          <span id="cameraLabel">Kamera: Translyatsiya</span>
+        </button>
+
+        <button
+          id="soundToggleBtn"
+          type="button"
+          class="game-btn px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700/90 border border-slate-600/60 text-xs sm:text-sm font-semibold text-emerald-200 shadow-md flex items-center gap-1.5 cursor-pointer"
+          aria-label="Ovoz effektlarini yoqish yoki o‘chirish"
+        >
+          <span id="soundIcon">🔊</span>
+          <span id="soundLabel">Ovoz: Yonilgan</span>
+        </button>
+
+        <button
+          id="restartBtn"
+          type="button"
+          class="game-btn px-3.5 py-2 rounded-xl bg-gradient-to-b from-amber-400 to-amber-500 text-slate-950 border border-amber-300/60 text-xs sm:text-sm font-extrabold shadow-lg cursor-pointer"
+        >
+          ↻ Qayta boshlash
+        </button>
+      </div>
+    </div>
+
+    <!-- Hisob, zarba kuchi va vaqt tablosi (HUD) -->
+    <div class="w-full bg-slate-900/90 backdrop-blur-md border border-white/15 rounded-2xl px-3.5 py-2 sm:px-6 sm:py-2.5 shadow-xl flex items-center justify-between gap-2">
+      <!-- Ko'k Jamoa (1-O'yinchi) -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-4 h-4 rounded-full bg-sky-500 ring-2 ring-sky-300/80 shrink-0"></span>
+        <div class="truncate">
+          <div class="text-xs sm:text-sm font-extrabold text-sky-300 truncate">Ko‘k Jamoa (Chap)</div>
+          <div class="flex items-center gap-1.5 mt-0.5">
+            <span class="text-[10px] text-slate-400 hidden sm:inline">Zarba kuchi:</span>
+            <div class="w-16 sm:w-24 h-2 bg-slate-800 rounded-full overflow-hidden border border-white/10">
+              <div id="powerBarP1" class="h-full bg-gradient-to-r from-sky-400 to-cyan-300 w-0 transition-all duration-75"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Markaziy Hisob va Taymer -->
+      <div class="flex items-center gap-3 sm:gap-6 shrink-0">
+        <span id="scoreP1" class="text-2xl sm:text-4xl font-black text-sky-400 tabular-nums">0</span>
+
+        <div class="flex flex-col items-center justify-center px-3.5 py-1 rounded-xl bg-slate-950/95 border border-white/15">
+          <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Vaqt</span>
+          <span id="timerDisplay" class="text-sm sm:text-lg font-black text-amber-300 tabular-nums">03:00</span>
+        </div>
+
+        <span id="scoreP2" class="text-2xl sm:text-4xl font-black text-rose-400 tabular-nums">0</span>
+      </div>
+
+      <!-- Qizil Jamoa (2-O'yinchi / AI) -->
+      <div class="flex items-center gap-2.5 min-w-0 text-right">
+        <div class="truncate">
+          <div id="team2Title" class="text-xs sm:text-sm font-extrabold text-rose-300 truncate">Qizil Jamoa (O‘ng)</div>
+          <div class="flex items-center justify-end gap-1.5 mt-0.5">
+            <div class="w-16 sm:w-24 h-2 bg-slate-800 rounded-full overflow-hidden border border-white/10">
+              <div id="powerBarP2" class="h-full bg-gradient-to-r from-rose-500 to-amber-300 w-0 ml-auto transition-all duration-75"></div>
+            </div>
+            <span class="text-[10px] text-slate-400 hidden sm:inline">:Kuch</span>
+          </div>
+        </div>
+        <span class="w-4 h-4 rounded-full bg-rose-500 ring-2 ring-rose-300/80 shrink-0"></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Markaziy 3D maydon konteyneri -->
+  <main class="w-full max-w-6xl my-2 flex-1 flex flex-col items-center justify-center">
+    <div id="threeContainer" class="relative w-full aspect-[16/10] max-h-[65vh] rounded-2xl overflow-hidden stadium-frame bg-emerald-950">
+      <!-- Three.js Canvas shu yerga qo'shiladi -->
+
+      <!-- Gol e'loni qoplamasi -->
+      <div
+        id="goalOverlay"
+        class="pointer-events-none absolute inset-0 hidden flex-col items-center justify-center bg-black/40 backdrop-blur-[2px] z-10 px-4 text-center"
+      >
+        <div id="goalBadge" class="goal-banner-anim px-6 py-3 rounded-2xl bg-emerald-400 text-slate-950 font-black text-2xl sm:text-4xl shadow-2xl border-2 border-white">
+          ⚽ GOL!
+        </div>
+        <p id="goalSubtext" class="mt-2.5 text-sm sm:text-lg font-bold text-white drop-shadow">
+          To‘p markazga qaytarilmoqda...
+        </p>
+      </div>
+
+      <!-- Boshlang'ich ortga hisoblash qoplamasi -->
+      <div
+        id="countdownOverlay"
+        class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/30 z-10 px-4 text-center"
+      >
+        <div id="countdownNumber" class="text-5xl sm:text-7xl font-black text-amber-300 drop-shadow-[0_6px_18px_rgba(0,0,0,0.9)]">
+          3
+        </div>
+        <p class="mt-2 text-xs sm:text-base font-bold text-emerald-100 bg-slate-950/70 px-4 py-1 rounded-full border border-white/10">
+          3v3 3D o‘yin boshlanmoqda...
+        </p>
+      </div>
+
+      <!-- O'yin yakunlanishi modal oynasi -->
+      <div
+        id="gameOverModal"
+        class="absolute inset-0 hidden flex-col items-center justify-center bg-slate-950/80 backdrop-blur-md z-20 p-4 text-center"
+      >
+        <div class="w-full max-w-md bg-slate-900 border border-white/15 rounded-2xl p-6 shadow-2xl">
+          <div id="winnerTrophy" class="text-4xl sm:text-5xl mb-2">🏆</div>
+          <h2 id="winnerTitle" class="text-xl sm:text-2xl font-black text-white">Ko‘k Jamoa G‘olib Bo‘ldi!</h2>
+          <p id="winnerReason" class="mt-1.5 text-xs sm:text-sm text-slate-300">
+            5 ta gol urildi!
+          </p>
+
+          <div class="my-5 flex items-center justify-center gap-6 py-3 px-4 rounded-xl bg-slate-950/85 border border-white/10">
+            <div>
+              <div class="text-xs text-sky-400 font-bold">Ko‘k Jamoa</div>
+              <div id="finalScoreP1" class="text-2xl sm:text-3xl font-black text-white tabular-nums">0</div>
+            </div>
+            <div class="text-slate-500 font-black text-lg">:</div>
+            <div>
+              <div class="text-xs text-rose-400 font-bold">Qizil Jamoa</div>
+              <div id="finalScoreP2" class="text-2xl sm:text-3xl font-black text-white tabular-nums">0</div>
+            </div>
+          </div>
+
+          <button
+            id="playAgainBtn"
+            type="button"
+            class="game-btn w-full py-3 px-5 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-500 text-slate-950 font-black text-sm sm:text-base shadow-lg border border-emerald-200/70 cursor-pointer"
+          >
+            ⚽ Yana bir bor o‘ynash
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Pastki boshqaruv qo'llanmasi -->
+  <footer class="w-full max-w-6xl grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+    <div class="bg-slate-900/80 border border-sky-500/30 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-1.5">
+      <span class="font-bold text-sky-300">🔵 Ko‘k (1-O‘yinchi)</span>
+      <span class="text-slate-300">
+        <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">WASD</kbd> • Zarba (ushlab turing):
+        <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">Space</kbd> • Almash/Pas:
+        <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">Q</kbd>/<kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">E</kbd>
+      </span>
+    </div>
+    <div id="p2ControlsCard" class="bg-slate-900/80 border border-rose-500/30 rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-1.5">
+      <span class="font-bold text-rose-300">🔴 Qizil (2-O‘yinchi)</span>
+      <span class="text-slate-300">
+        <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">⬅️⬆️⬇️➡️</kbd> • Zarba:
+        <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">Enter</kbd>/<kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">/</kbd>/<kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">Shift</kbd> • Almash:
+        <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">M</kbd>/<kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">P</kbd>
+      </span>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * 3D Mini Futbol — Jamoaviy (3v3) Three.js O'yini
+     * - Har ikkala jamoada 3 ta o'yinchi: 1 ta Darvozabon (GK) + 2 ta Maydon o'yinchisi (OUTFIELD)
+     * - Boshqarilayotgan o'yinchi ostida yorqin halqa va ko'rsatkich mavjud
+     * - Zarba kuchini to'plash (power charge), pas/almashtirish tugmalari, GK sho'ng'ishi (dive)
+     * - "2 O'yinchi" va "AI Raqib" rejimlarini almashtirish imkoniyati
+     * - Translyatsiya, Yuqori va Kuzatuv kamera burchaklari + Web Audio API ovozlari
+     */
+    (function () {
+      "use strict";
+
+      if (typeof THREE === "undefined") {
+        console.error("Three.js yuklanmadi!");
+        return;
+      }
+
+      // ================= DOM ELEMENTLARI =================
+      const container = document.getElementById("threeContainer");
+      const scoreP1El = document.getElementById("scoreP1");
+      const scoreP2El = document.getElementById("scoreP2");
+      const timerDisplayEl = document.getElementById("timerDisplay");
+      const powerBarP1El = document.getElementById("powerBarP1");
+      const powerBarP2El = document.getElementById("powerBarP2");
+
+      const modeToggleBtn = document.getElementById("modeToggleBtn");
+      const modeLabelEl = document.getElementById("modeLabel");
+      const team2TitleEl = document.getElementById("team2Title");
+      const p2ControlsCardEl = document.getElementById("p2ControlsCard");
+
+      const cameraToggleBtn = document.getElementById("cameraToggleBtn");
+      const cameraLabelEl = document.getElementById("cameraLabel");
+
+      const soundToggleBtn = document.getElementById("soundToggleBtn");
+      const soundIconEl = document.getElementById("soundIcon");
+      const soundLabelEl = document.getElementById("soundLabel");
+
+      const restartBtn = document.getElementById("restartBtn");
+      const playAgainBtn = document.getElementById("playAgainBtn");
+
+      const goalOverlayEl = document.getElementById("goalOverlay");
+      const goalBadgeEl = document.getElementById("goalBadge");
+      const goalSubtextEl = document.getElementById("goalSubtext");
+
+      const countdownOverlayEl = document.getElementById("countdownOverlay");
+      const countdownNumberEl = document.getElementById("countdownNumber");
+
+      const gameOverModalEl = document.getElementById("gameOverModal");
+      const winnerTrophyEl = document.getElementById("winnerTrophy");
+      const winnerTitleEl = document.getElementById("winnerTitle");
+      const winnerReasonEl = document.getElementById("winnerReason");
+      const finalScoreP1El = document.getElementById("finalScoreP1");
+      const finalScoreP2El = document.getElementById("finalScoreP2");
+
+      // ================= 3D MAYDON VA FIZIKA KONSTANTALARI =================
+      const PITCH_W = 46; // X bo'yicha uzunlik
+      const PITCH_D = 30; // Z bo'yicha kenglik
+      const HALF_W = PITCH_W / 2; // 23
+      const HALF_D = PITCH_D / 2; // 15
+
+      const GOAL_W = 6.8; // Darvoza kengligi (Z o'qi bo'ylab)
+      const GOAL_H = 2.7; // Darvoza balandligi (Y o'qi bo'ylab)
+      const GOAL_DEPTH = 2.2; // Darvoza chuqurligi (X o'qi bo'ylab)
+      const POST_RADIUS = 0.115;
+
+      const PLAYER_RADIUS = 0.88;
+      const GK_RADIUS = 0.94;
+      const PLAYER_ACCEL = 60;
+      const PLAYER_MAX_SPEED = 11.8;
+      const GK_MAX_SPEED = 9.2;
+      const PLAYER_FRICTION = 9.2;
+
+      const BALL_RADIUS = 0.48;
+      const GRAVITY = -26.5;
+      const BALL_GROUND_FRICTION = 1.42;
+      const BALL_AIR_DRAG = 0.17;
+      const BALL_BOUNCE_Y = 0.68;
+      const BALL_WALL_BOUNCE = 0.78;
+      const BALL_POST_BOUNCE = 0.88;
+
+      const KICK_COOLDOWN = 0.25;
+      const KICK_REACH = 0.88;
+      const MIN_KICK_IMPULSE = 15.5;
+      const MAX_KICK_IMPULSE = 28.5;
+      const MIN_KICK_LIFT = 2.8;
+      const MAX_KICK_LIFT = 8.2;
+
+      const WIN_GOALS = 5;
+      const MATCH_DURATION_SEC = 180;
+      const GOAL_CELEBRATION_SEC = 2.0;
+      const KICKOFF_COUNTDOWN_SEC = 3.0;
+
+      const CAMERA_MODES = [
+        { id: "broadcast", label: "Translyatsiya" },
+        { id: "high", label: "Yuqori" },
+        { id: "follow", label: "Kuzatuv" }
+      ];
+
+      // ================= WEB AUDIO API OVOZ TIZIMI =================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+        }
+
+        ensureContext() {
+          if (!this.enabled) return null;
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                this.ctx = new AudioCtx();
+              }
+            }
+            if (this.ctx && this.ctx.state === "suspended") {
+              this.ctx.resume();
+            }
+            return this.ctx;
+          } catch (_) {
+            return null;
+          }
+        }
+
+        toggle() {
+          this.enabled = !this.enabled;
+          if (this.enabled) {
+            this.ensureContext();
+            this.playClick();
+          }
+          this.updateUI();
+        }
+
+        updateUI() {
+          soundIconEl.textContent = this.enabled ? "🔊" : "🔇";
+          soundLabelEl.textContent = this.enabled ? "Ovoz: Yonilgan" : "Ovoz: O‘chirilgan";
+        }
+
+        playClick() {
+          const ctxAudio = this.ensureContext();
+          if (!ctxAudio) return;
+          try {
+            const now = ctxAudio.currentTime;
+            const osc = ctxAudio.createOscillator();
+            const gain = ctxAudio.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(560, now);
+            osc.frequency.exponentialRampToValueAtTime(820, now + 0.06);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+            osc.connect(gain);
+            gain.connect(ctxAudio.destination);
+            osc.start(now);
+            osc.stop(now + 0.07);
+          } catch (_) {}
+        }
+
+        playKick(powerRatio = 0.5) {
+          const ctxAudio = this.ensureContext();
+          if (!ctxAudio) return;
+          try {
+            const now = ctxAudio.currentTime;
+            const osc = ctxAudio.createOscillator();
+            const gain = ctxAudio.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(160 + powerRatio * 75, now);
+            osc.frequency.exponentialRampToValueAtTime(44, now + 0.13);
+            gain.gain.setValueAtTime(Math.min(0.26, 0.12 + powerRatio * 0.12), now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            osc.connect(gain);
+            gain.connect(ctxAudio.destination);
+            osc.start(now);
+            osc.stop(now + 0.15);
+          } catch (_) {}
+        }
+
+        playSave() {
+          const ctxAudio = this.ensureContext();
+          if (!ctxAudio) return;
+          try {
+            const now = ctxAudio.currentTime;
+            const osc = ctxAudio.createOscillator();
+            const gain = ctxAudio.createGain();
+            osc.type = "square";
+            osc.frequency.setValueAtTime(240, now);
+            osc.frequency.exponentialRampToValueAtTime(110, now + 0.11);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+            osc.connect(gain);
+            gain.connect(ctxAudio.destination);
+            osc.start(now);
+            osc.stop(now + 0.13);
+          } catch (_) {}
+        }
+
+        playBounce(intensity = 0.4) {
+          const ctxAudio = this.ensureContext();
+          if (!ctxAudio) return;
+          try {
+            const now = ctxAudio.currentTime;
+            const osc = ctxAudio.createOscillator();
+            const gain = ctxAudio.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(135, now);
+            osc.frequency.exponentialRampToValueAtTime(52, now + 0.075);
+            gain.gain.setValueAtTime(Math.max(0.02, Math.min(0.14, intensity * 0.14)), now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.connect(gain);
+            gain.connect(ctxAudio.destination);
+            osc.start(now);
+            osc.stop(now + 0.085);
+          } catch (_) {}
+        }
+
+        playGoal() {
+          const ctxAudio = this.ensureContext();
+          if (!ctxAudio) return;
+          try {
+            const now = ctxAudio.currentTime;
+            const notes = [523.25, 659.25, 783.99, 1046.5];
+            notes.forEach((freq, idx) => {
+              const osc = ctxAudio.createOscillator();
+              const gain = ctxAudio.createGain();
+              osc.type = "triangle";
+              const t0 = now + idx * 0.085;
+              const dur = idx === notes.length - 1 ? 0.48 : 0.18;
+              osc.frequency.setValueAtTime(freq, t0);
+              gain.gain.setValueAtTime(0.001, t0);
+              gain.gain.linearRampToValueAtTime(0.12, t0 + 0.02);
+              gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+              osc.connect(gain);
+              gain.connect(ctxAudio.destination);
+              osc.start(t0);
+              osc.stop(t0 + dur + 0.02);
+            });
+          } catch (_) {}
+        }
+
+        playWhistle(isEnd = false) {
+          const ctxAudio = this.ensureContext();
+          if (!ctxAudio) return;
+          try {
+            const now = ctxAudio.currentTime;
+            const osc = ctxAudio.createOscillator();
+            const lfo = ctxAudio.createOscillator();
+            const lfoGain = ctxAudio.createGain();
+            const gain = ctxAudio.createGain();
+
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(isEnd ? 2600 : 2860, now);
+
+            lfo.type = "sine";
+            lfo.frequency.setValueAtTime(34, now);
+            lfoGain.gain.setValueAtTime(95, now);
+            lfo.connect(lfoGain);
+            lfoGain.connect(osc.frequency);
+
+            const dur = isEnd ? 0.65 : 0.32;
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.09, now + 0.025);
+            gain.gain.setValueAtTime(0.09, now + dur - 0.07);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+            osc.connect(gain);
+            gain.connect(ctxAudio.destination);
+            lfo.start(now);
+            osc.start(now);
+            lfo.stop(now + dur + 0.02);
+            osc.stop(now + dur + 0.02);
+          } catch (_) {}
+        }
+      }
+
+      const sound = new SoundEngine();
+
+      // ================= THREE.JS SAHNA, KAMERA VA YORITISH =================
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color("#071510");
+      scene.fog = new THREE.FogExp2("#071510", 0.009);
+
+      const camera = new THREE.PerspectiveCamera(46, 16 / 10, 0.1, 240);
+      const currentCamPos = new THREE.Vector3(0, 25, 34);
+      const currentCamLook = new THREE.Vector3(0, 0, 0);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      container.appendChild(renderer.domElement);
+
+      const ambientLight = new THREE.AmbientLight("#d1fae5", 0.54);
+      scene.add(ambientLight);
+
+      const hemiLight = new THREE.HemisphereLight("#ecfdf5", "#064e3b", 0.45);
+      hemiLight.position.set(0, 42, 0);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight("#ffffff", 1.06);
+      dirLight.position.set(16, 36, 22);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 2048;
+      dirLight.shadow.mapSize.height = 2048;
+      dirLight.shadow.camera.near = 5;
+      dirLight.shadow.camera.far = 100;
+      const dShadow = 32;
+      dirLight.shadow.camera.left = -dShadow;
+      dirLight.shadow.camera.right = dShadow;
+      dirLight.shadow.camera.top = dShadow;
+      dirLight.shadow.camera.bottom = -dShadow;
+      dirLight.shadow.bias = -0.0005;
+      scene.add(dirLight);
+
+      const rimLight = new THREE.DirectionalLight("#6ee7b7", 0.35);
+      rimLight.position.set(-22, 18, -20);
+      scene.add(rimLight);
+
+      // ================= PROSEDURAL TEKSTURALAR =================
+      function createPitchTexture() {
+        const w = 1024;
+        const h = 640;
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const g = c.getContext("2d");
+
+        const stripes = 12;
+        const sw = w / stripes;
+        for (let i = 0; i < stripes; i++) {
+          g.fillStyle = i % 2 === 0 ? "#1f7d3e" : "#258d47";
+          g.fillRect(i * sw, 0, sw + 1, h);
+        }
+
+        const padX = (2.5 / PITCH_W) * w;
+        const padZ = (2.0 / PITCH_D) * h;
+        const fieldW = w - padX * 2;
+        const fieldH = h - padZ * 2;
+
+        g.strokeStyle = "rgba(255, 255, 255, 0.92)";
+        g.lineWidth = 6;
+        g.strokeRect(padX, padZ, fieldW, fieldH);
+
+        const midX = w / 2;
+        const midY = h / 2;
+        g.beginPath();
+        g.moveTo(midX, padZ);
+        g.lineTo(midX, padZ + fieldH);
+        g.stroke();
+
+        const circleR = (4.4 / PITCH_D) * h;
+        g.beginPath();
+        g.arc(midX, midY, circleR, 0, Math.PI * 2);
+        g.stroke();
+
+        g.fillStyle = "#ffffff";
+        g.beginPath();
+        g.arc(midX, midY, 6, 0, Math.PI * 2);
+        g.fill();
+
+        const penW = (7.2 / PITCH_W) * w;
+        const penH = (14.0 / PITCH_D) * h;
+        g.strokeRect(padX, midY - penH / 2, penW, penH);
+        g.strokeRect(padX + fieldW - penW, midY - penH / 2, penW, penH);
+
+        const smallW = (2.8 / PITCH_W) * w;
+        const smallH = (9.0 / PITCH_D) * h;
+        g.strokeRect(padX, midY - smallH / 2, smallW, smallH);
+        g.strokeRect(padX + fieldW - smallW, midY - smallH / 2, smallW, smallH);
+
+        // Burchak yoy (corner arcs)
+        const cornerR = 18;
+        g.beginPath();
+        g.arc(padX, padZ, cornerR, 0, Math.PI / 2);
+        g.stroke();
+        g.beginPath();
+        g.arc(padX + fieldW, padZ, cornerR, Math.PI / 2, Math.PI);
+        g.stroke();
+        g.beginPath();
+        g.arc(padX + fieldW, padZ + fieldH, cornerR, Math.PI, Math.PI * 1.5);
+        g.stroke();
+        g.beginPath();
+        g.arc(padX, padZ + fieldH, cornerR, Math.PI * 1.5, Math.PI * 2);
+        g.stroke();
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = 8;
+        return tex;
+      }
+
+      function createSoccerBallTexture() {
+        const size = 512;
+        const c = document.createElement("canvas");
+        c.width = size;
+        c.height = size;
+        const g = c.getContext("2d");
+
+        g.fillStyle = "#f8fafc";
+        g.fillRect(0, 0, size, size);
+
+        const drawPentagon = (cx, cy, r, rot) => {
+          g.save();
+          g.translate(cx, cy);
+          g.rotate(rot);
+          g.fillStyle = "#0f172a";
+          g.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+            const px = Math.cos(a) * r;
+            const py = Math.sin(a) * r;
+            if (i === 0) g.moveTo(px, py);
+            else g.lineTo(px, py);
+          }
+          g.closePath();
+          g.fill();
+          g.restore();
+        };
+
+        drawPentagon(size * 0.5, size * 0.5, size * 0.17, 0);
+
+        for (let i = 0; i < 5; i++) {
+          const ang = (i * Math.PI * 2) / 5 - Math.PI / 2;
+          const dist = size * 0.42;
+          const px = size * 0.5 + Math.cos(ang) * dist;
+          const py = size * 0.5 + Math.sin(ang) * dist;
+          drawPentagon(px, py, size * 0.145, ang + Math.PI);
+
+          g.strokeStyle = "#1e293b";
+          g.lineWidth = 7;
+          g.beginPath();
+          g.moveTo(size * 0.5 + Math.cos(ang) * (size * 0.16), size * 0.5 + Math.sin(ang) * (size * 0.16));
+          g.lineTo(size * 0.5 + Math.cos(ang) * (size * 0.30), size * 0.5 + Math.sin(ang) * (size * 0.30));
+          g.stroke();
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = 8;
+        return tex;
+      }
+
+      function createNetTexture() {
+        const size = 256;
+        const c = document.createElement("canvas");
+        c.width = size;
+        c.height = size;
+        const g = c.getContext("2d");
+
+        g.clearRect(0, 0, size, size);
+        g.strokeStyle = "rgba(255, 255, 255, 0.72)";
+        g.lineWidth = 4;
+
+        const step = 32;
+        for (let x = 0; x <= size; x += step) {
+          g.beginPath();
+          g.moveTo(x, 0);
+          g.lineTo(x, size);
+          g.stroke();
+        }
+        for (let y = 0; y <= size; y += step) {
+          g.beginPath();
+          g.moveTo(0, y);
+          g.lineTo(size, y);
+          g.stroke();
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(4, 2);
+        return tex;
+      }
+
+      // ================= 3D MAYDON, STADION VA DARVOZALAR =================
+      const stadiumGroup = new THREE.Group();
+      scene.add(stadiumGroup);
+
+      const outerGroundGeo = new THREE.PlaneGeometry(120, 94);
+      const outerGroundMat = new THREE.MeshStandardMaterial({
+        color: "#0b2417",
+        roughness: 0.92,
+        metalness: 0.04
+      });
+      const outerGround = new THREE.Mesh(outerGroundGeo, outerGroundMat);
+      outerGround.rotation.x = -Math.PI / 2;
+      outerGround.position.y = -0.06;
+      outerGround.receiveShadow = true;
+      stadiumGroup.add(outerGround);
+
+      const pitchGeo = new THREE.BoxGeometry(PITCH_W + 5.0, 0.12, PITCH_D + 4.0);
+      const pitchMat = new THREE.MeshStandardMaterial({
+        map: createPitchTexture(),
+        roughness: 0.68,
+        metalness: 0.05
+      });
+      const pitchMesh = new THREE.Mesh(pitchGeo, pitchMat);
+      pitchMesh.position.y = -0.02;
+      pitchMesh.receiveShadow = true;
+      stadiumGroup.add(pitchMesh);
+
+      const boardMat = new THREE.MeshStandardMaterial({
+        color: "#112a1f",
+        roughness: 0.6,
+        metalness: 0.15
+      });
+      const standMat = new THREE.MeshStandardMaterial({
+        color: "#0e1f19",
+        roughness: 0.85,
+        metalness: 0.1
+      });
+
+      const sideBoardGeo = new THREE.BoxGeometry(PITCH_W + 6.4, 0.75, 0.45);
+      const frontBoard = new THREE.Mesh(sideBoardGeo, boardMat);
+      frontBoard.position.set(0, 0.35, HALF_D + 2.25);
+      frontBoard.castShadow = true;
+      frontBoard.receiveShadow = true;
+      stadiumGroup.add(frontBoard);
+
+      const backBoard = new THREE.Mesh(sideBoardGeo, boardMat);
+      backBoard.position.set(0, 0.35, -HALF_D - 2.25);
+      backBoard.castShadow = true;
+      backBoard.receiveShadow = true;
+      stadiumGroup.add(backBoard);
+
+      // Orqa tomonda stadion tribunasi silueti
+      const backStand = new THREE.Mesh(new THREE.BoxGeometry(PITCH_W + 14, 3.2, 3.6), standMat);
+      backStand.position.set(0, 1.5, -HALF_D - 5.2);
+      backStand.receiveShadow = true;
+      stadiumGroup.add(backStand);
+
+      function buildGoal3D(side) {
+        const goalGroup = new THREE.Group();
+        const goalLineX = side * HALF_W;
+        const backX = goalLineX + side * GOAL_DEPTH;
+        const halfGoalZ = GOAL_W / 2;
+
+        const postMat = new THREE.MeshStandardMaterial({
+          color: "#f8fafc",
+          roughness: 0.25,
+          metalness: 0.35
+        });
+
+        const postGeo = new THREE.CylinderGeometry(POST_RADIUS, POST_RADIUS, GOAL_H, 20);
+        const leftPost = new THREE.Mesh(postGeo, postMat);
+        leftPost.position.set(goalLineX, GOAL_H / 2, -halfGoalZ);
+        leftPost.castShadow = true;
+        goalGroup.add(leftPost);
+
+        const rightPost = new THREE.Mesh(postGeo, postMat);
+        rightPost.position.set(goalLineX, GOAL_H / 2, halfGoalZ);
+        rightPost.castShadow = true;
+        goalGroup.add(rightPost);
+
+        const barGeo = new THREE.CylinderGeometry(POST_RADIUS, POST_RADIUS, GOAL_W + POST_RADIUS * 2, 20);
+        barGeo.rotateX(Math.PI / 2);
+        const crossbar = new THREE.Mesh(barGeo, postMat);
+        crossbar.position.set(goalLineX, GOAL_H, 0);
+        crossbar.castShadow = true;
+        goalGroup.add(crossbar);
+
+        const depthBarGeo = new THREE.CylinderGeometry(POST_RADIUS * 0.72, POST_RADIUS * 0.72, GOAL_DEPTH, 16);
+        depthBarGeo.rotateZ(Math.PI / 2);
+
+        [-halfGoalZ, halfGoalZ].forEach((zPos) => {
+          const topDepth = new THREE.Mesh(depthBarGeo, postMat);
+          topDepth.position.set((goalLineX + backX) / 2, GOAL_H, zPos);
+          topDepth.castShadow = true;
+          goalGroup.add(topDepth);
+
+          const botDepth = new THREE.Mesh(depthBarGeo, postMat);
+          botDepth.position.set((goalLineX + backX) / 2, 0.05, zPos);
+          goalGroup.add(botDepth);
+        });
+
+        const backPostGeo = new THREE.CylinderGeometry(POST_RADIUS * 0.72, POST_RADIUS * 0.72, GOAL_H, 16);
+        const backPostL = new THREE.Mesh(backPostGeo, postMat);
+        backPostL.position.set(backX, GOAL_H / 2, -halfGoalZ);
+        goalGroup.add(backPostL);
+
+        const backPostR = new THREE.Mesh(backPostGeo, postMat);
+        backPostR.position.set(backX, GOAL_H / 2, halfGoalZ);
+        goalGroup.add(backPostR);
+
+        const netTex = createNetTexture();
+        const netMat = new THREE.MeshBasicMaterial({
+          map: netTex,
+          transparent: true,
+          opacity: 0.78,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+
+        const backNet = new THREE.Mesh(new THREE.PlaneGeometry(GOAL_W, GOAL_H), netMat);
+        backNet.position.set(backX, GOAL_H / 2, 0);
+        backNet.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
+        goalGroup.add(backNet);
+
+        const sideNetGeo = new THREE.PlaneGeometry(GOAL_DEPTH, GOAL_H);
+        const leftNet = new THREE.Mesh(sideNetGeo, netMat);
+        leftNet.position.set((goalLineX + backX) / 2, GOAL_H / 2, -halfGoalZ);
+        goalGroup.add(leftNet);
+
+        const rightNet = new THREE.Mesh(sideNetGeo, netMat);
+        rightNet.position.set((goalLineX + backX) / 2, GOAL_H / 2, halfGoalZ);
+        goalGroup.add(rightNet);
+
+        const topNet = new THREE.Mesh(new THREE.PlaneGeometry(GOAL_DEPTH, GOAL_W), netMat);
+        topNet.position.set((goalLineX + backX) / 2, GOAL_H, 0);
+        topNet.rotation.x = Math.PI / 2;
+        goalGroup.add(topNet);
+
+        return goalGroup;
+      }
+
+      stadiumGroup.add(buildGoal3D(-1));
+      stadiumGroup.add(buildGoal3D(1));
+
+      // ================= 3D FUTBOL TO'PI =================
+      const ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 32, 32);
+      const ballMat = new THREE.MeshStandardMaterial({
+        map: createSoccerBallTexture(),
+        roughness: 0.36,
+        metalness: 0.08
+      });
+      const ballMesh = new THREE.Mesh(ballGeo, ballMat);
+      ballMesh.castShadow = true;
+      ballMesh.receiveShadow = true;
+      scene.add(ballMesh);
+
+      const ballShadowGeo = new THREE.CircleGeometry(BALL_RADIUS * 1.08, 24);
+      ballShadowGeo.rotateX(-Math.PI / 2);
+      const ballShadowMat = new THREE.MeshBasicMaterial({
+        color: "#000000",
+        transparent: true,
+        opacity: 0.36,
+        depthWrite: false
+      });
+      const ballShadowMesh = new THREE.Mesh(ballShadowGeo, ballShadowMat);
+      ballShadowMesh.position.y = 0.05;
+      scene.add(ballShadowMesh);
+
+      // ================= 3D JAMOA O'YINCHILARI (GK + OUTFIELD) =================
+      function buildTeamMember3D(mainHex, accentHex, numberText, isGK, radius) {
+        const group = new THREE.Group();
+
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color: mainHex,
+          roughness: 0.36,
+          metalness: 0.14
+        });
+        const trimMat = new THREE.MeshStandardMaterial({
+          color: accentHex,
+          roughness: 0.28,
+          metalness: 0.18
+        });
+
+        const torsoHeight = isGK ? 1.32 : 1.22;
+        const torsoGeo = new THREE.CylinderGeometry(radius * 0.78, radius * 0.92, torsoHeight, 24);
+        const torso = new THREE.Mesh(torsoGeo, bodyMat);
+        torso.position.y = 0.24 + torsoHeight / 2;
+        torso.castShadow = true;
+        torso.receiveShadow = true;
+        group.add(torso);
+
+        // Darvozabon uchun alohida qo'lqop/yelka belgisi
+        if (isGK) {
+          const gloveGeo = new THREE.BoxGeometry(radius * 2.15, 0.26, 0.36);
+          const gloveBar = new THREE.Mesh(gloveGeo, trimMat);
+          gloveBar.position.set(0, 0.85, 0.05);
+          gloveBar.castShadow = true;
+          group.add(gloveBar);
+        }
+
+        const headGeo = new THREE.SphereGeometry(radius * 0.54, 22, 22);
+        const head = new THREE.Mesh(headGeo, trimMat);
+        head.position.y = 0.24 + torsoHeight + radius * 0.42;
+        head.castShadow = true;
+        group.add(head);
+
+        const noseGeo = new THREE.ConeGeometry(0.22, 0.52, 14);
+        noseGeo.rotateX(Math.PI / 2);
+        const nose = new THREE.Mesh(noseGeo, trimMat);
+        nose.position.set(0, 0.88, radius * 0.94);
+        nose.castShadow = true;
+        group.add(nose);
+
+        // Boshqarilayotgan o'yinchi uchun yorqin halqa (active ring)
+        const activeRingGeo = new THREE.RingGeometry(radius * 1.02, radius * 1.28, 32);
+        activeRingGeo.rotateX(-Math.PI / 2);
+        const activeRingMat = new THREE.MeshBasicMaterial({
+          color: "#fde047",
+          transparent: true,
+          opacity: 0.95,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const activeRing = new THREE.Mesh(activeRingGeo, activeRingMat);
+        activeRing.position.y = 0.08;
+        activeRing.visible = false;
+        group.add(activeRing);
+
+        // Jamoadosh / oddiy o'yinchi uchun mayin pastki soya halqasi
+        const baseRingGeo = new THREE.RingGeometry(radius * 0.86, radius * 0.98, 24);
+        baseRingGeo.rotateX(-Math.PI / 2);
+        const baseRingMat = new THREE.MeshBasicMaterial({
+          color: accentHex,
+          transparent: true,
+          opacity: 0.42,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const baseRing = new THREE.Mesh(baseRingGeo, baseRingMat);
+        baseRing.position.y = 0.06;
+        group.add(baseRing);
+
+        // Raqam belgisi
+        const badgeCanvas = document.createElement("canvas");
+        badgeCanvas.width = 128;
+        badgeCanvas.height = 128;
+        const bg = badgeCanvas.getContext("2d");
+        bg.fillStyle = mainHex;
+        bg.fillRect(0, 0, 128, 128);
+        bg.strokeStyle = "#ffffff";
+        bg.lineWidth = 8;
+        bg.strokeRect(6, 6, 116, 116);
+        bg.fillStyle = "#ffffff";
+        bg.font = "900 68px Inter, sans-serif";
+        bg.textAlign = "center";
+        bg.textBaseline = "middle";
+        bg.fillText(numberText, 64, 67);
+
+        const badgeTex = new THREE.CanvasTexture(badgeCanvas);
+        const badgeMat = new THREE.MeshBasicMaterial({ map: badgeTex });
+        const badgeMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.64), badgeMat);
+        badgeMesh.position.set(0, 0.9, radius * 0.85);
+        group.add(badgeMesh);
+
+        scene.add(group);
+        return { group, nose, activeRing };
+      }
+
+      // ================= GOL BAYRAMI ZARRACHALARI =================
+      const celebrationParticles = [];
+      const particleGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
+
+      function spawnGoalCelebration3D(x, y, z, colorHex) {
+        const palette = [colorHex, "#fde047", "#ffffff", "#34d399"];
+        for (let i = 0; i < 65; i++) {
+          const mat = new THREE.MeshBasicMaterial({ color: palette[i % palette.length] });
+          const mesh = new THREE.Mesh(particleGeo, mat);
+          mesh.position.set(x, Math.max(0.5, y), z);
+          scene.add(mesh);
+
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 3.5 + Math.random() * 11.5;
+          celebrationParticles.push({
+            mesh,
+            vx: Math.cos(angle) * speed,
+            vy: 4.5 + Math.random() * 9.5,
+            vz: Math.sin(angle) * speed,
+            rvx: (Math.random() - 0.5) * 10,
+            rvy: (Math.random() - 0.5) * 10,
+            life: 1.1 + Math.random() * 0.7
+          });
+        }
+      }
+
+      function updateCelebrationParticles(dt) {
+        for (let i = celebrationParticles.length - 1; i >= 0; i--) {
+          const p = celebrationParticles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            scene.remove(p.mesh);
+            p.mesh.material.dispose();
+            celebrationParticles.splice(i, 1);
+            continue;
+          }
+
+          p.vy -= 18.0 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y = Math.max(0.15, p.mesh.position.y + p.vy * dt);
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.rotation.x += p.rvx * dt;
+          p.mesh.rotation.y += p.rvy * dt;
+
+          p.mesh.scale.setScalar(Math.max(0.05, p.life));
+        }
+      }
+
+      // ================= O'YIN HOLATI VA JAMOALAR (3v3) =================
+      const gameState = {
+        phase: "countdown", // "countdown" | "playing" | "goal" | "gameover"
+        phaseTimer: KICKOFF_COUNTDOWN_SEC,
+        matchTimeLeft: MATCH_DURATION_SEC,
+        scoreP1: 0,
+        scoreP2: 0,
+        isTwoPlayer: true, // true: 2 O'yinchi, false: AI Raqib
+        cameraIndex: 0,
+        screenShake: 0,
+        lastTimestamp: 0,
+        activeBlueId: "blue_st",
+        activeRedId: "red_st"
+      };
+
+      let teamMembers = [];
+
+      function clearTeamMeshes() {
+        for (const m of teamMembers) {
+          if (m.visual && m.visual.group) {
+            scene.remove(m.visual.group);
+          }
+        }
+        teamMembers = [];
+      }
+
+      function createSquad3v3() {
+        clearTeamMeshes();
+
+        const specs = [
+          // KO'K JAMOA (Chap darvoza -1, hujum +1)
+          {
+            id: "blue_gk",
+            team: "blue",
+            role: "gk",
+            number: "1",
+            homeX: -HALF_W + 1.45,
+            homeZ: 0,
+            yaw: Math.PI / 2,
+            mainColor: "#0369a1",
+            accentColor: "#38bdf8",
+            radius: GK_RADIUS
+          },
+          {
+            id: "blue_cm",
+            team: "blue",
+            role: "outfield",
+            number: "6",
+            homeX: -8.5,
+            homeZ: -5.2,
+            yaw: Math.PI / 2,
+            mainColor: "#0284c7",
+            accentColor: "#bae6fd",
+            radius: PLAYER_RADIUS
+          },
+          {
+            id: "blue_st",
+            team: "blue",
+            role: "outfield",
+            number: "9",
+            homeX: -3.4,
+            homeZ: 4.5,
+            yaw: Math.PI / 2,
+            mainColor: "#0ea5e9",
+            accentColor: "#e0f2fe",
+            radius: PLAYER_RADIUS
+          },
+
+          // QIZIL JAMOA (O'ng darvoza +1, hujum -1)
+          {
+            id: "red_gk",
+            team: "red",
+            role: "gk",
+            number: "1",
+            homeX: HALF_W - 1.45,
+            homeZ: 0,
+            yaw: -Math.PI / 2,
+            mainColor: "#9f1239",
+            accentColor: "#fb7185",
+            radius: GK_RADIUS
+          },
+          {
+            id: "red_cm",
+            team: "red",
+            role: "outfield",
+            number: "8",
+            homeX: 8.5,
+            homeZ: 5.2,
+            yaw: -Math.PI / 2,
+            mainColor: "#e11d48",
+            accentColor: "#fecdd3",
+            radius: PLAYER_RADIUS
+          },
+          {
+            id: "red_st",
+            team: "red",
+            role: "outfield",
+            number: "10",
+            homeX: 3.4,
+            homeZ: -4.5,
+            yaw: -Math.PI / 2,
+            mainColor: "#f43f5e",
+            accentColor: "#ffe4e6",
+            radius: PLAYER_RADIUS
+          }
+        ];
+
+        teamMembers = specs.map((s) => ({
+          ...s,
+          x: s.homeX,
+          z: s.homeZ,
+          vx: 0,
+          vz: 0,
+          kickCooldown: 0,
+          kickAnim: 0,
+          chargeTime: 0,
+          isCharging: false,
+          diveTimer: 0,
+          diveDirZ: 0,
+          aiDecisionTimer: Math.random() * 0.15,
+          aiTargetX: s.homeX,
+          aiTargetZ: s.homeZ,
+          visual: buildTeamMember3D(s.mainColor, s.accentColor, s.number, s.role === "gk", s.radius)
+        }));
+
+        gameState.activeBlueId = "blue_st";
+        gameState.activeRedId = "red_st";
+      }
+
+      function createBallState() {
+        return {
+          x: 0,
+          y: BALL_RADIUS,
+          z: 0,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          radius: BALL_RADIUS
+        };
+      }
+
+      let ball = createBallState();
+      const keysDown = new Set();
+      const justPressed = new Set();
+
+      // ================= HUD VA UI YANGILASH =================
+      function formatClock(sec) {
+        const clamped = Math.max(0, Math.ceil(sec));
+        const m = Math.floor(clamped / 60);
+        const s = clamped % 60;
+        return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      }
+
+      function updateHUD() {
+        scoreP1El.textContent = String(gameState.scoreP1);
+        scoreP2El.textContent = String(gameState.scoreP2);
+        timerDisplayEl.textContent = formatClock(gameState.matchTimeLeft);
+
+        if (gameState.matchTimeLeft <= 15 && gameState.phase !== "gameover") {
+          timerDisplayEl.classList.remove("text-amber-300");
+          timerDisplayEl.classList.add("text-rose-400");
+        } else {
+          timerDisplayEl.classList.remove("text-rose-400");
+          timerDisplayEl.classList.add("text-amber-300");
+        }
+
+        const p1Active = teamMembers.find((m) => m.id === gameState.activeBlueId);
+        const p2Active = teamMembers.find((m) => m.id === gameState.activeRedId);
+
+        const p1Ratio = p1Active ? Math.min(1, p1Active.chargeTime / 0.65) : 0;
+        const p2Ratio = p2Active ? Math.min(1, p2Active.chargeTime / 0.65) : 0;
+        powerBarP1El.style.width = `${Math.round(p1Ratio * 100)}%`;
+        powerBarP2El.style.width = `${Math.round(p2Ratio * 100)}%`;
+      }
+
+      function updateModeUI() {
+        if (gameState.isTwoPlayer) {
+          modeLabelEl.textContent = "Rejim: 2 O‘yinchi";
+          team2TitleEl.textContent = "Qizil Jamoa (2-O‘yinchi)";
+          p2ControlsCardEl.innerHTML = `
+            <span class="font-bold text-rose-300">🔴 Qizil (2-O‘yinchi)</span>
+            <span class="text-slate-300">
+              <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">⬅️⬆️⬇️➡️</kbd> • Zarba:
+              <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">Enter</kbd>/<kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">/</kbd>/<kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">Shift</kbd> • Almash:
+              <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">M</kbd>/<kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600">P</kbd>
+            </span>
+          `;
+        } else {
+          modeLabelEl.textContent = "Rejim: AI Raqib";
+          team2TitleEl.textContent = "Qizil Jamoa (AI)";
+          p2ControlsCardEl.innerHTML = `
+            <span class="font-bold text-rose-300">🤖 Qizil Jamoa (AI Raqib)</span>
+            <span class="text-slate-300">Barcha 3 qizil o‘yinchi (darvozabon + hujumchilar) aqlli AI boshqaruvida!</span>
+          `;
+        }
+      }
+
+      function updateCameraButtonUI() {
+        const mode = CAMERA_MODES[gameState.cameraIndex];
+        cameraLabelEl.textContent = `Kamera: ${mode.label}`;
+      }
+
+      function resetEntitiesToCenter() {
+        createSquad3v3();
+        ball = createBallState();
+        syncMeshes();
+        updateHUD();
+      }
+
+      function startCountdown(duration) {
+        gameState.phase = "countdown";
+        gameState.phaseTimer = duration;
+        goalOverlayEl.classList.add("hidden");
+        goalOverlayEl.classList.remove("flex");
+        countdownOverlayEl.classList.remove("hidden");
+        countdownOverlayEl.classList.add("flex");
+        countdownNumberEl.textContent = String(Math.max(1, Math.ceil(duration)));
+        sound.playWhistle(false);
+      }
+
+      function finishGame(reason) {
+        gameState.phase = "gameover";
+        countdownOverlayEl.classList.add("hidden");
+        countdownOverlayEl.classList.remove("flex");
+        goalOverlayEl.classList.add("hidden");
+        goalOverlayEl.classList.remove("flex");
+
+        sound.playWhistle(true);
+
+        finalScoreP1El.textContent = String(gameState.scoreP1);
+        finalScoreP2El.textContent = String(gameState.scoreP2);
+        winnerReasonEl.textContent = reason;
+
+        if (gameState.scoreP1 > gameState.scoreP2) {
+          winnerTrophyEl.textContent = "🏆";
+          winnerTitleEl.textContent = "Ko‘k Jamoa G‘olib Bo‘ldi!";
+          winnerTitleEl.className = "text-xl sm:text-2xl font-black text-sky-400";
+        } else if (gameState.scoreP2 > gameState.scoreP1) {
+          winnerTrophyEl.textContent = "🏆";
+          winnerTitleEl.textContent = "Qizil Jamoa G‘olib Bo‘ldi!";
+          winnerTitleEl.className = "text-xl sm:text-2xl font-black text-rose-400";
+        } else {
+          winnerTrophyEl.textContent = "🤝";
+          winnerTitleEl.textContent = "Durang Natija!";
+          winnerTitleEl.className = "text-xl sm:text-2xl font-black text-amber-300";
+        }
+
+        gameOverModalEl.classList.remove("hidden");
+        gameOverModalEl.classList.add("flex");
+      }
+
+      function restartMatch() {
+        gameState.scoreP1 = 0;
+        gameState.scoreP2 = 0;
+        gameState.matchTimeLeft = MATCH_DURATION_SEC;
+        gameState.screenShake = 0;
+
+        for (let i = celebrationParticles.length - 1; i >= 0; i--) {
+          scene.remove(celebrationParticles[i].mesh);
+          celebrationParticles[i].mesh.material.dispose();
+        }
+        celebrationParticles.length = 0;
+
+        gameOverModalEl.classList.add("hidden");
+        gameOverModalEl.classList.remove("flex");
+
+        resetEntitiesToCenter();
+        startCountdown(KICKOFF_COUNTDOWN_SEC);
+      }
+
+      function handleGoalScored(scorerTeam) {
+        if (gameState.phase !== "playing") return;
+
+        gameState.phase = "goal";
+        gameState.phaseTimer = GOAL_CELEBRATION_SEC;
+        gameState.screenShake = 0.65;
+
+        if (scorerTeam === "blue") {
+          gameState.scoreP1 += 1;
+          goalBadgeEl.textContent = "⚽ KO‘K JAMOA GOL URDI!";
+          goalBadgeEl.className = "goal-banner-anim px-6 py-3 rounded-2xl bg-sky-500 text-white font-black text-2xl sm:text-4xl shadow-2xl border-2 border-sky-200";
+          goalSubtextEl.textContent = "Ko‘k jamoa hisobda oldinga chiqdi!";
+          spawnGoalCelebration3D(ball.x, ball.y, ball.z, "#38bdf8");
+        } else {
+          gameState.scoreP2 += 1;
+          goalBadgeEl.textContent = "⚽ QIZIL JAMOA GOL URDI!";
+          goalBadgeEl.className = "goal-banner-anim px-6 py-3 rounded-2xl bg-rose-500 text-white font-black text-2xl sm:text-4xl shadow-2xl border-2 border-rose-200";
+          goalSubtextEl.textContent = "Qizil jamoa hisobda oldinga chiqdi!";
+          spawnGoalCelebration3D(ball.x, ball.y, ball.z, "#fb7185");
+        }
+
+        updateHUD();
+        sound.playGoal();
+
+        goalOverlayEl.classList.remove("hidden");
+        goalOverlayEl.classList.add("flex");
+      }
+
+      // ================= O'YINCHI ALMASHTIRISH VA PAS =================
+      function switchOrPassPlayer(team) {
+        const outfield = teamMembers.filter((m) => m.team === team && m.role === "outfield");
+        if (outfield.length < 2) return;
+
+        const currentId = team === "blue" ? gameState.activeBlueId : gameState.activeRedId;
+        const currentPlayer = outfield.find((m) => m.id === currentId) || outfield[0];
+
+        // Agar joriy o'yinchi to'pga yaqin bo'lsa va uni ushlab/olib qo'ygan bo'lsa — jamoadoshga pas beradi
+        const teammate = outfield.find((m) => m.id !== currentPlayer.id) || outfield[0];
+        const distToBall = Math.hypot(ball.x - currentPlayer.x, ball.z - currentPlayer.z);
+
+        if (distToBall <= currentPlayer.radius + ball.radius + 1.35 && currentPlayer.kickCooldown <= 0) {
+          const dx = teammate.x - ball.x;
+          const dz = teammate.z - ball.z;
+          const len = Math.hypot(dx, dz) || 1;
+          ball.vx = (dx / len) * 17.5 + (teammate.vx * 0.25);
+          ball.vz = (dz / len) * 17.5 + (teammate.vz * 0.25);
+          ball.vy = 3.2;
+          currentPlayer.kickCooldown = KICK_COOLDOWN;
+          currentPlayer.kickAnim = 0.16;
+          currentPlayer.yaw = Math.atan2(dx, dz);
+          sound.playKick(0.45);
+        }
+
+        // Boshqaruvni to'pga eng yaqin jamoadoshga o'tkazish
+        let best = teammate;
+        let bestDist = Infinity;
+        for (const p of outfield) {
+          if (p.id === currentPlayer.id && outfield.length > 1) continue;
+          const d = Math.hypot(ball.x - p.x, ball.z - p.z);
+          if (d < bestDist) {
+            bestDist = d;
+            best = p;
+          }
+        }
+
+        if (team === "blue") {
+          gameState.activeBlueId = best.id;
+        } else {
+          gameState.activeRedId = best.id;
+        }
+        sound.playClick();
+      }
+
+      // ================= HODISA TINGLOVCHILARI =================
+      window.addEventListener("keydown", (e) => {
+        const code = e.code;
+        if (
+          code === "Space" ||
+          code === "ArrowUp" ||
+          code === "ArrowDown" ||
+          code === "ArrowLeft" ||
+          code === "ArrowRight" ||
+          code === "Slash"
+        ) {
+          e.preventDefault();
+        }
+
+        if (!keysDown.has(code)) {
+          justPressed.add(code);
+        }
+        keysDown.add(code);
+      });
+
+      window.addEventListener("keyup", (e) => {
+        keysDown.delete(e.code);
+      });
+
+      window.addEventListener("blur", () => {
+        keysDown.clear();
+        justPressed.clear();
+      });
+
+      modeToggleBtn.addEventListener("click", () => {
+        gameState.isTwoPlayer = !gameState.isTwoPlayer;
+        updateModeUI();
+        sound.playClick();
+      });
+
+      cameraToggleBtn.addEventListener("click", () => {
+        gameState.cameraIndex = (gameState.cameraIndex + 1) % CAMERA_MODES.length;
+        updateCameraButtonUI();
+        sound.playClick();
+      });
+
+      soundToggleBtn.addEventListener("click", () => sound.toggle());
+      restartBtn.addEventListener("click", () => {
+        sound.playClick();
+        restartMatch();
+      });
+      playAgainBtn.addEventListener("click", () => {
+        sound.playClick();
+        restartMatch();
+      });
+
+      function resizeRenderer() {
+        try {
+          const rect = container.getBoundingClientRect();
+          const w = Math.max(300, Math.floor(rect.width));
+          const h = Math.max(200, Math.floor(rect.height));
+          if (renderer.domElement.width !== w || renderer.domElement.height !== h) {
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h, false);
+          }
+        } catch (err) {
+          console.error("Renderer o'lchamini yangilashda xato:", err);
+        }
+      }
+
+      window.addEventListener("resize", resizeRenderer);
+
+      // ================= ZARBA VA FIZIKA FUNKSIYALARI =================
+      function performKick(player, chargeRatio = 0.45) {
+        player.kickCooldown = KICK_COOLDOWN;
+        player.kickAnim = 0.16;
+
+        const dx = ball.x - player.x;
+        const dz = ball.z - player.z;
+        const distXZ = Math.hypot(dx, dz);
+        const reach = player.radius + ball.radius + KICK_REACH;
+
+        if (distXZ <= reach && ball.y <= player.radius * 2.2) {
+          const clampedCharge = Math.max(0, Math.min(1, chargeRatio));
+          let dirX = Math.sin(player.yaw);
+          let dirZ = Math.cos(player.yaw);
+
+          const isMoving = Math.hypot(player.vx, player.vz) > 0.6;
+          if (!isMoving) {
+            // Turgan joydan zarba: raqib darvozasiga yo'naltiriladi
+            const targetGoalX = player.team === "blue" ? HALF_W : -HALF_W;
+            const targetGoalZ = Math.max(-GOAL_W * 0.36, Math.min(GOAL_W * 0.36, ball.z * 0.45));
+            const gx = targetGoalX - ball.x;
+            const gz = targetGoalZ - ball.z;
+            const gLen = Math.hypot(gx, gz) || 1;
+            dirX = gx / gLen;
+            dirZ = gz / gLen;
+          } else if (distXZ > 0.001) {
+            const nx = dx / distXZ;
+            const nz = dz / distXZ;
+            const bx = dirX * 0.75 + nx * 0.25;
+            const bz = dirZ * 0.75 + nz * 0.25;
+            const bLen = Math.hypot(bx, bz) || 1;
+            dirX = bx / bLen;
+            dirZ = bz / bLen;
+          }
+
+          const impulse = MIN_KICK_IMPULSE + (MAX_KICK_IMPULSE - MIN_KICK_IMPULSE) * clampedCharge;
+          const lift = MIN_KICK_LIFT + (MAX_KICK_LIFT - MIN_KICK_LIFT) * clampedCharge;
+
+          ball.vx = dirX * impulse + player.vx * 0.25;
+          ball.vz = dirZ * impulse + player.vz * 0.25;
+          ball.vy = Math.max(ball.vy, lift);
+
+          gameState.screenShake = Math.max(gameState.screenShake, 0.14 + clampedCharge * 0.22);
+          sound.playKick(clampedCharge);
+        }
+      }
+
+      function steerPlayerToward(player, targetX, targetZ, maxSpeed, accel, dt) {
+        const dx = targetX - player.x;
+        const dz = targetZ - player.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (dist > 0.12) {
+          const nx = dx / dist;
+          const nz = dz / dist;
+          const speedScale = Math.min(1, dist / 1.4);
+          player.vx += nx * accel * speedScale * dt;
+          player.vz += nz * accel * speedScale * dt;
+          player.yaw = Math.atan2(nx, nz);
+        } else {
+          const damp = Math.exp(-PLAYER_FRICTION * dt);
+          player.vx *= damp;
+          player.vz *= damp;
+        }
+
+        const curSpeed = Math.hypot(player.vx, player.vz);
+        if (curSpeed > maxSpeed) {
+          const s = maxSpeed / curSpeed;
+          player.vx *= s;
+          player.vz *= s;
+        }
+      }
+
+      function updateGoalkeeperAI(gk, dt) {
+        if (gk.diveTimer > 0) {
+          gk.diveTimer = Math.max(0, gk.diveTimer - dt);
+        }
+
+        const goalLineX = gk.team === "blue" ? -HALF_W + 1.35 : HALF_W - 1.35;
+        const halfSpanZ = GOAL_W * 0.46;
+        const desiredZ = Math.max(-halfSpanZ, Math.min(halfSpanZ, ball.z * 0.85));
+
+        // To'p darvozaga yaqinlashganda tezkor harakat va sho'ng'ish (dive)
+        const distToGoal = Math.abs(ball.x - (gk.team === "blue" ? -HALF_W : HALF_W));
+        const urgent = distToGoal < 11.5;
+        const speed = urgent ? GK_MAX_SPEED * 1.18 : GK_MAX_SPEED * 0.82;
+
+        if (urgent && Math.abs(ball.z - gk.z) > 0.85 && gk.diveTimer <= 0 && distToGoal < 7.5) {
+          gk.diveTimer = 0.35;
+          gk.diveDirZ = Math.sign(ball.z - gk.z);
+          gk.vz = gk.diveDirZ * GK_MAX_SPEED * 1.42;
+        }
+
+        steerPlayerToward(gk, goalLineX, desiredZ, speed, PLAYER_ACCEL * 1.1, dt);
+
+        // Darvozabon to'pni uzoqlashtirishi (clear/save)
+        const distBall = Math.hypot(ball.x - gk.x, ball.z - gk.z);
+        if (distBall <= gk.radius + ball.radius + 0.65 && gk.kickCooldown <= 0) {
+          const clearDirX = gk.team === "blue" ? 1 : -1;
+          const clearDirZ = (ball.z >= 0 ? -0.35 : 0.35);
+          const len = Math.hypot(clearDirX, clearDirZ) || 1;
+          ball.vx = (clearDirX / len) * 20.5;
+          ball.vz = (clearDirZ / len) * 20.5;
+          ball.vy = 5.5;
+          gk.kickCooldown = 0.35;
+          gk.kickAnim = 0.16;
+          sound.playSave();
+        }
+      }
+
+      function updateOutfieldAI(player, dt) {
+        player.aiDecisionTimer -= dt;
+
+        const attackSign = player.team === "blue" ? 1 : -1;
+        const ownGoalX = player.team === "blue" ? -HALF_W : HALF_W;
+        const oppGoalX = player.team === "blue" ? HALF_W : -HALF_W;
+
+        // Jamoadoshlar ichida to'pga kim eng yaqinligini aniqlash
+        const teammates = teamMembers.filter((m) => m.team === player.team && m.role === "outfield");
+        let closestId = teammates[0]?.id;
+        let closestDist = Infinity;
+        for (const tm of teammates) {
+          const d = Math.hypot(ball.x - tm.x, ball.z - tm.z);
+          if (d < closestDist) {
+            closestDist = d;
+            closestId = tm.id;
+          }
+        }
+
+        if (player.aiDecisionTimer <= 0) {
+          player.aiDecisionTimer = 0.14 + Math.random() * 0.1;
+
+          const ballInOwnHalf = (player.team === "blue" && ball.x < -2) || (player.team === "red" && ball.x > 2);
+
+          if (player.id === closestId) {
+            // To'pga borish va hujum/himoya qilish
+            player.aiTargetX = ball.x - attackSign * 0.5;
+            player.aiTargetZ = ball.z;
+          } else if (ballInOwnHalf) {
+            // Himoyada yordam / bo'sh zona
+            player.aiTargetX = Math.max(-HALF_W + 4.5, Math.min(HALF_W - 4.5, (ball.x + ownGoalX) * 0.48));
+            player.aiTargetZ = Math.max(-HALF_D + 3.5, Math.min(HALF_D - 3.5, player.homeZ * 0.75 + ball.z * 0.25));
+          } else {
+            // Hujumda qo'llab-quvvatlash pozitsiyasi
+            player.aiTargetX = Math.max(-HALF_W + 4.0, Math.min(HALF_W - 3.5, ball.x + attackSign * 5.5));
+            player.aiTargetZ = Math.max(-HALF_D + 3.5, Math.min(HALF_D - 3.5, ball.z > 0 ? -5.8 : 5.8));
+          }
+        }
+
+        steerPlayerToward(player, player.aiTargetX, player.aiTargetZ, PLAYER_MAX_SPEED * 0.88, PLAYER_ACCEL * 0.92, dt);
+
+        // AI zarba berish logikasi
+        const distBall = Math.hypot(ball.x - player.x, ball.z - player.z);
+        if (distBall <= player.radius + ball.radius + 0.55 && player.kickCooldown <= 0) {
+          const distToOppGoal = Math.abs(oppGoalX - player.x);
+          const aimZ = Math.max(-GOAL_W * 0.35, Math.min(GOAL_W * 0.35, -ball.z * 0.35 + (Math.random() - 0.5) * 2.2));
+          const gx = oppGoalX - ball.x;
+          const gz = aimZ - ball.z;
+          const gLen = Math.hypot(gx, gz) || 1;
+
+          player.yaw = Math.atan2(gx, gz);
+          const charge = distToOppGoal < 14 ? 0.82 : 0.52;
+          performKick(player, charge);
+        }
+      }
+
+      function updateHumanPlayer(player, ctrl, dt) {
+        let ix = 0;
+        let iz = 0;
+        if (keysDown.has(ctrl.left)) ix -= 1;
+        if (keysDown.has(ctrl.right)) ix += 1;
+        if (keysDown.has(ctrl.up)) iz -= 1;
+        if (keysDown.has(ctrl.down)) iz += 1;
+
+        if (ix !== 0 || iz !== 0) {
+          const len = Math.hypot(ix, iz);
+          ix /= len;
+          iz /= len;
+          player.vx += ix * PLAYER_ACCEL * dt;
+          player.vz += iz * PLAYER_ACCEL * dt;
+          player.yaw = Math.atan2(ix, iz);
+        } else {
+          const damp = Math.exp(-PLAYER_FRICTION * dt);
+          player.vx *= damp;
+          player.vz *= damp;
+          if (Math.hypot(player.vx, player.vz) < 0.08) {
+            player.vx = 0;
+            player.vz = 0;
+          }
+        }
+
+        const speed = Math.hypot(player.vx, player.vz);
+        if (speed > PLAYER_MAX_SPEED) {
+          const s = PLAYER_MAX_SPEED / speed;
+          player.vx *= s;
+          player.vz *= s;
+        }
+
+        // Zarba kuchini to'plash (hold to charge, release to shoot)
+        const holdingKick = ctrl.kicks.some((code) => keysDown.has(code));
+        if (holdingKick && player.kickCooldown <= 0) {
+          player.isCharging = true;
+          player.chargeTime = Math.min(0.65, player.chargeTime + dt);
+        } else if (player.isCharging) {
+          const ratio = player.chargeTime / 0.65;
+          player.isCharging = false;
+          player.chargeTime = 0;
+          if (player.kickCooldown <= 0) {
+            performKick(player, ratio);
+          }
+        }
+      }
+
+      function finalizePlayerPosition(player, dt) {
+        if (player.kickCooldown > 0) player.kickCooldown = Math.max(0, player.kickCooldown - dt);
+        if (player.kickAnim > 0) player.kickAnim = Math.max(0, player.kickAnim - dt);
+
+        player.x += player.vx * dt;
+        player.z += player.vz * dt;
+
+        const minX = -HALF_W + player.radius;
+        const maxX = HALF_W - player.radius;
+        const minZ = -HALF_D + player.radius;
+        const maxZ = HALF_D - player.radius;
+
+        if (player.x < minX) {
+          player.x = minX;
+          if (player.vx < 0) player.vx = 0;
+        } else if (player.x > maxX) {
+          player.x = maxX;
+          if (player.vx > 0) player.vx = 0;
+        }
+
+        if (player.z < minZ) {
+          player.z = minZ;
+          if (player.vz < 0) player.vz = 0;
+        } else if (player.z > maxZ) {
+          player.z = maxZ;
+          if (player.vz > 0) player.vz = 0;
+        }
+      }
+
+      function resolveAllPlayersCollision3D() {
+        for (let i = 0; i < teamMembers.length; i++) {
+          for (let j = i + 1; j < teamMembers.length; j++) {
+            const a = teamMembers[i];
+            const b = teamMembers[j];
+            const dx = b.x - a.x;
+            const dz = b.z - a.z;
+            const dist = Math.hypot(dx, dz);
+            const minDist = a.radius + b.radius;
+
+            if (dist > 0 && dist < minDist) {
+              const nx = dx / dist;
+              const nz = dz / dist;
+              const overlap = (minDist - dist) * 0.5;
+
+              a.x -= nx * overlap;
+              a.z -= nz * overlap;
+              b.x += nx * overlap;
+              b.z += nz * overlap;
+
+              const rvx = b.vx - a.vx;
+              const rvz = b.vz - a.vz;
+              const sepVel = rvx * nx + rvz * nz;
+
+              if (sepVel < 0) {
+                const imp = -sepVel * 0.6;
+                a.vx -= nx * imp;
+                a.vz -= nz * imp;
+                b.vx += nx * imp;
+                b.vz += nz * imp;
+              }
+            }
+          }
+        }
+      }
+
+      function resolvePlayerBallCollision3D(player) {
+        if (ball.y > player.radius * 2.0) return;
+
+        const dx = ball.x - player.x;
+        const dz = ball.z - player.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = player.radius + ball.radius;
+
+        if (dist > 0 && dist < minDist) {
+          const nx = dx / dist;
+          const nz = dz / dist;
+          const overlap = minDist - dist;
+
+          ball.x += nx * overlap;
+          ball.z += nz * overlap;
+
+          const rvx = ball.vx - player.vx;
+          const rvz = ball.vz - player.vz;
+          const vn = rvx * nx + rvz * nz;
+
+          if (vn < 0) {
+            const restitution = player.role === "gk" ? 0.85 : 0.62;
+            const j = -(1 + restitution) * vn;
+            ball.vx += nx * j + player.vx * 0.28;
+            ball.vz += nz * j + player.vz * 0.28;
+
+            if (player.role === "gk" && Math.abs(vn) > 7.5) {
+              ball.vy = Math.max(ball.vy, 3.6);
+              sound.playSave();
+            }
+          }
+        }
+      }
+
+      function bounceBallOffPost3D(postX, postZ) {
+        if (ball.y - ball.radius > GOAL_H) return;
+
+        const dx = ball.x - postX;
+        const dz = ball.z - postZ;
+        const dist = Math.hypot(dx, dz);
+        const minDist = ball.radius + POST_RADIUS;
+
+        if (dist > 0 && dist < minDist) {
+          const nx = dx / dist;
+          const nz = dz / dist;
+          ball.x = postX + nx * minDist;
+          ball.z = postZ + nz * minDist;
+
+          const vn = ball.vx * nx + ball.vz * nz;
+          if (vn < 0) {
+            ball.vx -= (1 + BALL_POST_BOUNCE) * vn * nx;
+            ball.vz -= (1 + BALL_POST_BOUNCE) * vn * nz;
+            sound.playBounce(Math.min(1, Math.abs(vn) / 16));
+          }
+        }
+      }
+
+      function updateBall3D(dt) {
+        ball.vy += GRAVITY * dt;
+        const airDamp = Math.exp(-BALL_AIR_DRAG * dt);
+        ball.vx *= airDamp;
+        ball.vz *= airDamp;
+
+        ball.x += ball.vx * dt;
+        ball.y += ball.vy * dt;
+        ball.z += ball.vz * dt;
+
+        if (ball.y <= ball.radius) {
+          ball.y = ball.radius;
+          if (ball.vy < 0) {
+            const impactSpeed = Math.abs(ball.vy);
+            ball.vy = -ball.vy * BALL_BOUNCE_Y;
+            if (Math.abs(ball.vy) < 1.1) ball.vy = 0;
+            if (impactSpeed > 3.2) {
+              sound.playBounce(Math.min(1, impactSpeed / 14));
+            }
+          }
+
+          const groundDamp = Math.exp(-BALL_GROUND_FRICTION * dt);
+          ball.vx *= groundDamp;
+          ball.vz *= groundDamp;
+          if (Math.hypot(ball.vx, ball.vz) < 0.06) {
+            ball.vx = 0;
+            ball.vz = 0;
+          }
+        }
+
+        // Darvoza to'siniga urilish
+        if (
+          Math.abs(ball.x - HALF_W) < ball.radius + POST_RADIUS &&
+          Math.abs(ball.z) < GOAL_W / 2 + POST_RADIUS &&
+          ball.y + ball.radius > GOAL_H - POST_RADIUS &&
+          ball.y - ball.radius < GOAL_H + POST_RADIUS
+        ) {
+          ball.vy = -Math.abs(ball.vy) * BALL_POST_BOUNCE - 1.5;
+          ball.vx *= 0.82;
+          sound.playBounce(0.75);
+        }
+        if (
+          Math.abs(ball.x + HALF_W) < ball.radius + POST_RADIUS &&
+          Math.abs(ball.z) < GOAL_W / 2 + POST_RADIUS &&
+          ball.y + ball.radius > GOAL_H - POST_RADIUS &&
+          ball.y - ball.radius < GOAL_H + POST_RADIUS
+        ) {
+          ball.vy = -Math.abs(ball.vy) * BALL_POST_BOUNCE - 1.5;
+          ball.vx *= 0.82;
+          sound.playBounce(0.75);
+        }
+
+        // 4 ta vertikal ustun
+        const halfGoalZ = GOAL_W / 2;
+        bounceBallOffPost3D(-HALF_W, -halfGoalZ);
+        bounceBallOffPost3D(-HALF_W, halfGoalZ);
+        bounceBallOffPost3D(HALF_W, -halfGoalZ);
+        bounceBallOffPost3D(HALF_W, halfGoalZ);
+
+        // Old/orqa yon chiziqlar
+        const maxZ = HALF_D - ball.radius;
+        if (ball.z < -maxZ) {
+          ball.z = -maxZ;
+          if (ball.vz < 0) {
+            const imp = Math.abs(ball.vz);
+            ball.vz = -ball.vz * BALL_WALL_BOUNCE;
+            if (imp > 3.0) sound.playBounce(Math.min(1, imp / 16));
+          }
+        } else if (ball.z > maxZ) {
+          ball.z = maxZ;
+          if (ball.vz > 0) {
+            const imp = Math.abs(ball.vz);
+            ball.vz = -ball.vz * BALL_WALL_BOUNCE;
+            if (imp > 3.0) sound.playBounce(Math.min(1, imp / 16));
+          }
+        }
+
+        // Darvoza chizig'ini kesib o'tish va gol tekshiruvi
+        const withinGoalZ = Math.abs(ball.z) < halfGoalZ - ball.radius * 0.25;
+        const underCrossbar = ball.y - ball.radius < GOAL_H;
+
+        // Chap darvoza (x < -HALF_W -> Qizil jamoa gol uradi)
+        if (ball.x - ball.radius < -HALF_W) {
+          if (withinGoalZ && underCrossbar) {
+            const netBackX = -HALF_W - GOAL_DEPTH + ball.radius;
+            if (ball.x < netBackX) {
+              ball.x = netBackX;
+              ball.vx = Math.abs(ball.vx) * 0.25;
+            }
+            if (Math.abs(ball.z) > halfGoalZ - ball.radius) {
+              ball.z = Math.sign(ball.z) * (halfGoalZ - ball.radius);
+              ball.vz *= -0.3;
+            }
+            if (gameState.phase === "playing") {
+              handleGoalScored("red");
+            }
+          } else {
+            ball.x = -HALF_W + ball.radius;
+            if (ball.vx < 0) {
+              const imp = Math.abs(ball.vx);
+              ball.vx = -ball.vx * BALL_WALL_BOUNCE;
+              if (imp > 3.0) sound.playBounce(Math.min(1, imp / 16));
+            }
+          }
+        }
+
+        // O'ng darvoza (x > +HALF_W -> Ko'k jamoa gol uradi)
+        if (ball.x + ball.radius > HALF_W) {
+          if (withinGoalZ && underCrossbar) {
+            const netBackX = HALF_W + GOAL_DEPTH - ball.radius;
+            if (ball.x > netBackX) {
+              ball.x = netBackX;
+              ball.vx = -Math.abs(ball.vx) * 0.25;
+            }
+            if (Math.abs(ball.z) > halfGoalZ - ball.radius) {
+              ball.z = Math.sign(ball.z) * (halfGoalZ - ball.radius);
+              ball.vz *= -0.3;
+            }
+            if (gameState.phase === "playing") {
+              handleGoalScored("blue");
+            }
+          } else {
+            ball.x = HALF_W - ball.radius;
+            if (ball.vx > 0) {
+              const imp = Math.abs(ball.vx);
+              ball.vx = -ball.vx * BALL_WALL_BOUNCE;
+              if (imp > 3.0) sound.playBounce(Math.min(1, imp / 16));
+            }
+          }
+        }
+
+        const speedXZ = Math.hypot(ball.vx, ball.vz);
+        if (speedXZ > 0.02) {
+          const distStep = speedXZ * dt;
+          const angleStep = distStep / ball.radius;
+          const axis = new THREE.Vector3(ball.vz / speedXZ, 0, -ball.vx / speedXZ).normalize();
+          ballMesh.rotateOnWorldAxis(axis, angleStep);
+        }
+      }
+
+      // ================= MESH SINXRONIZATSIYA VA KAMERA =================
+      function syncMeshes() {
+        for (const m of teamMembers) {
+          m.visual.group.position.set(m.x, 0, m.z);
+          m.visual.group.rotation.y = m.yaw;
+
+          // Sho'ng'ish (dive) animatsiyasi
+          if (m.role === "gk" && m.diveTimer > 0) {
+            const p = Math.sin((m.diveTimer / 0.35) * Math.PI);
+            m.visual.group.rotation.z = -m.diveDirZ * p * 0.42;
+            m.visual.group.position.y = p * 0.28;
+          } else {
+            m.visual.group.rotation.z = 0;
+            m.visual.group.position.y = 0;
+          }
+
+          if (m.kickAnim > 0) {
+            const p = 1 - m.kickAnim / 0.16;
+            m.visual.nose.position.z = m.radius * 0.94 + Math.sin(p * Math.PI) * 0.45;
+          } else {
+            m.visual.nose.position.z = m.radius * 0.94;
+          }
+
+          const isActiveBlue = m.id === gameState.activeBlueId;
+          const isActiveRed = gameState.isTwoPlayer && m.id === gameState.activeRedId;
+          m.visual.activeRing.visible = isActiveBlue || isActiveRed;
+        }
+
+        ballMesh.position.set(ball.x, ball.y, ball.z);
+        ballShadowMesh.position.set(ball.x, 0.05, ball.z);
+        const heightFactor = Math.max(0.45, 1 - (ball.y - BALL_RADIUS) * 0.08);
+        ballShadowMesh.scale.setScalar(heightFactor);
+      }
+
+      function updateCamera(dt) {
+        const mode = CAMERA_MODES[gameState.cameraIndex].id;
+        const desiredPos = new THREE.Vector3();
+        const desiredLook = new THREE.Vector3();
+
+        if (mode === "broadcast") {
+          desiredPos.set(ball.x * 0.24, 24.5, 33.0);
+          desiredLook.set(ball.x * 0.26, 0.5, ball.z * 0.2);
+        } else if (mode === "high") {
+          desiredPos.set(0, 40.0, 12.0);
+          desiredLook.set(0, 0, 0);
+        } else {
+          desiredPos.set(ball.x * 0.55, 16.0, ball.z * 0.45 + 23.0);
+          desiredLook.set(ball.x * 0.65, 0.7, ball.z * 0.55);
+        }
+
+        const lerpFactor = 1 - Math.exp(-6.5 * dt);
+        currentCamPos.lerp(desiredPos, lerpFactor);
+        currentCamLook.lerp(desiredLook, lerpFactor);
+
+        let shakeX = 0;
+        let shakeY = 0;
+        if (gameState.screenShake > 0) {
+          shakeX = (Math.random() - 0.5) * gameState.screenShake * 1.6;
+          shakeY = (Math.random() - 0.5) * gameState.screenShake * 1.6;
+          gameState.screenShake = Math.max(0, gameState.screenShake - dt * 1.8);
+        }
+
+        camera.position.set(currentCamPos.x + shakeX, currentCamPos.y + shakeY, currentCamPos.z);
+        camera.lookAt(currentCamLook);
+      }
+
+      // ================= ASOSIY O'YIN TSIKLI =================
+      function stepSimulation(dt) {
+        updateCelebrationParticles(dt);
+
+        if (gameState.phase === "gameover") {
+          justPressed.clear();
+          return;
+        }
+
+        if (gameState.phase === "countdown") {
+          gameState.phaseTimer -= dt;
+          countdownNumberEl.textContent = String(Math.max(1, Math.ceil(gameState.phaseTimer)));
+
+          if (gameState.phaseTimer <= 0) {
+            gameState.phase = "playing";
+            countdownOverlayEl.classList.add("hidden");
+            countdownOverlayEl.classList.remove("flex");
+            sound.playWhistle(false);
+          }
+          justPressed.clear();
+          return;
+        }
+
+        if (gameState.phase === "goal") {
+          gameState.phaseTimer -= dt;
+          ball.x += ball.vx * dt * 0.25;
+          ball.z += ball.vz * dt * 0.25;
+          ball.vx *= Math.exp(-5 * dt);
+          ball.vz *= Math.exp(-5 * dt);
+          if (ball.y > BALL_RADIUS) {
+            ball.vy += GRAVITY * dt * 0.5;
+            ball.y = Math.max(BALL_RADIUS, ball.y + ball.vy * dt);
+          }
+
+          if (gameState.phaseTimer <= 0) {
+            if (gameState.scoreP1 >= WIN_GOALS || gameState.scoreP2 >= WIN_GOALS) {
+              finishGame(`${WIN_GOALS} ta golga yetgan birinchi jamoa g‘alaba qozondi!`);
+            } else {
+              resetEntitiesToCenter();
+              startCountdown(KICKOFF_COUNTDOWN_SEC);
+            }
+          }
+          justPressed.clear();
+          return;
+        }
+
+        // === PLAYING ===
+        gameState.matchTimeLeft -= dt;
+        updateHUD();
+
+        if (gameState.matchTimeLeft <= 0) {
+          gameState.matchTimeLeft = 0;
+          updateHUD();
+          finishGame("3 daqiqalik o‘yin vaqti yakunlandi!");
+          justPressed.clear();
+          return;
+        }
+
+        // Ko'k jamoa o'yinchini almashtirish / pas (Q yoki E)
+        if (justPressed.has("KeyQ") || justPressed.has("KeyE")) {
+          switchOrPassPlayer("blue");
+        }
+
+        // Qizil jamoa (2-O'yinchi rejimida) o'yinchini almashtirish / pas (M yoki P)
+        if (gameState.isTwoPlayer && (justPressed.has("KeyM") || justPressed.has("KeyP"))) {
+          switchOrPassPlayer("red");
+        }
+
+        for (const member of teamMembers) {
+          if (member.role === "gk") {
+            updateGoalkeeperAI(member, dt);
+          } else if (member.team === "blue" && member.id === gameState.activeBlueId) {
+            updateHumanPlayer(
+              member,
+              {
+                up: "KeyW",
+                down: "KeyS",
+                left: "KeyA",
+                right: "KeyD",
+                kicks: ["Space", "KeyF"]
+              },
+              dt
+            );
+          } else if (member.team === "red" && gameState.isTwoPlayer && member.id === gameState.activeRedId) {
+            updateHumanPlayer(
+              member,
+              {
+                up: "ArrowUp",
+                down: "ArrowDown",
+                left: "ArrowLeft",
+                right: "ArrowRight",
+                kicks: ["Enter", "NumpadEnter", "Slash", "ShiftRight"]
+              },
+              dt
+            );
+          } else {
+            updateOutfieldAI(member, dt);
+          }
+
+          finalizePlayerPosition(member, dt);
+        }
+
+        resolveAllPlayersCollision3D();
+        for (const member of teamMembers) {
+          resolvePlayerBallCollision3D(member);
+        }
+        updateBall3D(dt);
+
+        if (gameState.phase === "playing" && (gameState.scoreP1 >= WIN_GOALS || gameState.scoreP2 >= WIN_GOALS)) {
+          finishGame(`${WIN_GOALS} ta golga yetgan birinchi jamoa g‘alaba qozondi!`);
+        }
+
+        justPressed.clear();
+      }
+
+      function animate(timestamp) {
+        if (!gameState.lastTimestamp) {
+          gameState.lastTimestamp = timestamp;
+        }
+        const rawDt = (timestamp - gameState.lastTimestamp) / 1000;
+        gameState.lastTimestamp = timestamp;
+        const dt = Math.min(0.05, Math.max(0.001, rawDt));
+
+        resizeRenderer();
+        stepSimulation(dt);
+        syncMeshes();
+        updateCamera(dt);
+
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate);
+      }
+
+      // ================= BOSHLASH =================
+      sound.updateUI();
+      updateModeUI();
+      updateCameraButtonUI();
+      resetEntitiesToCenter();
+      resizeRenderer();
+      startCountdown(KICKOFF_COUNTDOWN_SEC);
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
